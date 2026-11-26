@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crestline Courier — a bush-pilot flight game</title>
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0b1622; }
+  #scene { position: fixed; inset: 0; display: block; }
+  #hud { position: fixed; inset: 0; pointer-events: none; font-family: "Segoe UI", system-ui, sans-serif; color: #eaf4ff; }
+  .panel { background: rgba(8, 20, 32, 0.62); border: 1px solid rgba(140, 200, 255, 0.35); border-radius: 10px; backdrop-filter: blur(2px); }
+  #readouts { position: absolute; top: 14px; left: 14px; padding: 10px 14px; min-width: 210px; }
+  #readouts .row { display: flex; justify-content: space-between; gap: 18px; line-height: 1.5; }
+  #readouts .lbl { color: #9fc6e8; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; }
+  #readouts .val { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #readouts .val small { font-size: 11px; font-weight: 400; color: #9fc6e8; }
+  #mission { position: absolute; top: 14px; right: 14px; padding: 10px 14px; max-width: 320px; text-align: right; }
+  #mission .mname { font-size: 15px; font-weight: 700; color: #ffd27a; }
+  #mission .mobj { font-size: 13px; line-height: 1.45; margin-top: 2px; }
+  #mission .mscore { font-size: 12px; color: #9fc6e8; margin-top: 4px; }
+  #bars { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); width: 300px; padding: 8px 12px; }
+  .bar-row { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
+  .bar-row .blbl { width: 64px; font-size: 10px; letter-spacing: 0.1em; color: #9fc6e8; text-transform: uppercase; text-align: right; }
+  .bar { flex: 1; height: 10px; background: rgba(255,255,255,0.12); border-radius: 5px; overflow: hidden; }
+  .bar > div { height: 100%; border-radius: 5px; }
+  #throttleFill { background: linear-gradient(90deg, #2e9be6, #7fd4ff); width: 0%; }
+  #fuelFill { background: linear-gradient(90deg, #e6a72e, #ffd27a); width: 100%; }
+  #damageFill { background: linear-gradient(90deg, #e65e2e, #ff8a5c); width: 0%; }
+  .bar-row .bval { width: 42px; font-size: 11px; text-align: left; font-variant-numeric: tabular-nums; }
+  #compass { position: absolute; bottom: 118px; left: 50%; transform: translateX(-50%); }
+  #attitude { position: absolute; left: 14px; bottom: 14px; }
+  #attitude canvas, #compass canvas { display: block; border-radius: 10px; }
+  #attitude .cap { font-size: 10px; letter-spacing: 0.14em; color: #dceeff; text-transform: uppercase; margin-top: 4px; text-align: center; text-shadow: 0 1px 4px rgba(0,0,0,0.9); }
+  #toast { position: absolute; top: 34%; left: 50%; transform: translate(-50%, -50%); text-align: center; }
+  #toast .big { font-size: 34px; font-weight: 800; letter-spacing: 0.04em; text-shadow: 0 2px 14px rgba(0,0,0,0.7); }
+  #toast .sub { font-size: 15px; color: #cfe6ff; margin-top: 4px; text-shadow: 0 1px 8px rgba(0,0,0,0.8); }
+  #warn { position: absolute; top: 120px; left: 50%; transform: translateX(-50%); font-size: 17px; font-weight: 800; letter-spacing: 0.18em; color: #ff5d47; text-shadow: 0 0 12px rgba(255,60,30,0.8); display: none; }
+  #reticle { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); width: 26px; height: 26px; opacity: 0.85; }
+  #reticle:before, #reticle:after { content: ""; position: absolute; background: rgba(234,244,255,0.9); }
+  #reticle:before { left: 12px; top: 0; width: 2px; height: 26px; }
+  #reticle:after { left: 0; top: 12px; width: 26px; height: 2px; }
+  #guide { position: absolute; left: 50%; top: 64%; transform: translateX(-50%); font-size: 13px; font-weight: 600; color: #ffd27a; text-shadow: 0 1px 6px rgba(0,0,0,0.8); }
+  .screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at 50% 30%, rgba(20, 50, 80, 0.55), rgba(4, 10, 18, 0.88)); pointer-events: auto; }
+  .card { max-width: 760px; width: calc(100% - 48px); padding: 30px 36px; color: #eaf4ff; font-family: "Segoe UI", system-ui, sans-serif; }
+  .card h1 { margin: 0 0 4px; font-size: 44px; letter-spacing: 0.02em; color: #ffd27a; }
+  .card h2 { margin: 0 0 10px; font-size: 26px; color: #ffd27a; }
+  .card .tag { font-size: 15px; color: #bcd9f2; margin-bottom: 18px; line-height: 1.5; }
+  .missions { display: flex; gap: 12px; margin: 14px 0; }
+  .mission-card { flex: 1; border: 1px solid rgba(140, 200, 255, 0.4); border-radius: 12px; padding: 14px; cursor: pointer; background: rgba(10, 28, 46, 0.7); transition: transform 0.12s, border-color 0.12s; }
+  .mission-card:hover { transform: translateY(-2px); border-color: #ffd27a; }
+  .mission-card .key { display: inline-block; background: #ffd27a; color: #1a2a3a; font-weight: 800; border-radius: 5px; padding: 1px 8px; font-size: 13px; }
+  .mission-card h3 { margin: 8px 0 4px; font-size: 17px; }
+  .mission-card p { margin: 0; font-size: 13px; line-height: 1.45; color: #bcd9f2; }
+  .controls { font-size: 13px; line-height: 1.7; color: #bcd9f2; columns: 2; column-gap: 28px; }
+  .controls b { color: #eaf4ff; }
+  .btn { display: inline-block; margin-top: 16px; background: #ffd27a; color: #1a2a3a; font-weight: 800; font-size: 16px; border: none; border-radius: 9px; padding: 11px 26px; cursor: pointer; }
+  .btn:hover { background: #ffe1a1; }
+  .btn.ghost { background: transparent; color: #eaf4ff; border: 1px solid rgba(140,200,255,0.5); margin-left: 10px; }
+  #debriefStats { font-size: 15px; line-height: 1.8; }
+  #debriefStats .grade { font-size: 52px; font-weight: 900; color: #ffd27a; line-height: 1; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="hud" class="hidden">
+  <div id="readouts" class="panel">
+    <div class="row"><span class="lbl">Airspeed</span><span class="val"><span id="roSpeed">0</span> <small>kt</small></span></div>
+    <div class="row"><span class="lbl">Altitude</span><span class="val"><span id="roAlt">0</span> <small>m</small></span></div>
+    <div class="row"><span class="lbl">Vert speed</span><span class="val"><span id="roVs">0</span> <small>m/s</small></span></div>
+    <div class="row"><span class="lbl">Heading</span><span class="val"><span id="roHdg">000</span>&deg;</span></div>
+  </div>
+  <div id="bars" class="panel">
+    <div class="bar-row"><span class="blbl">Throttle</span><div class="bar"><div id="throttleFill"></div></div><span class="bval" id="throttleVal">0%</span></div>
+    <div class="bar-row"><span class="blbl">Fuel</span><div class="bar"><div id="fuelFill"></div></div><span class="bval" id="fuelVal">100%</span></div>
+    <div class="bar-row"><span class="blbl">Damage</span><div class="bar"><div id="damageFill"></div></div><span class="bval" id="damageVal">0%</span></div>
+  </div>
+  <div id="mission" class="panel">
+    <div class="mname" id="missionName">Ring Run</div>
+    <div class="mobj" id="missionObj"></div>
+    <div class="mscore" id="missionScore">Score 0</div>
+  </div>
+  <div id="compass"><canvas id="compassCanvas" width="360" height="34"></canvas></div>
+  <div id="attitude"><canvas id="attCanvas" width="150" height="150"></canvas><div class="cap">Attitude &middot; Gear <span id="gearState">DOWN</span></div></div>
+  <div id="reticle"></div>
+  <div id="guide"></div>
+  <div id="warn"></div>
+  <div id="toast"><div class="big" id="toastBig"></div><div class="sub" id="toastSub"></div></div>
+</div>
+
+<div id="titleScreen" class="screen">
+  <div class="card panel">
+    <h1>CRESTLINE COURIER</h1>
+    <div class="tag">A bush-pilot flight game over Crestline Valley. One prop plane, one valley, three
+      sorties — thread the rings, drop the cargo, grease the landing. Fuel is finite, the mountains
+      are not, and the wind has opinions.</div>
+    <div class="missions">
+      <div class="mission-card" data-mission="rings"><span class="key">1</span><h3>Ring Run</h3><p>Thread 8 glowing rings down the valley in order. Fast and clean beats fast and sloppy.</p></div>
+      <div class="mission-card" data-mission="cargo"><span class="key">2</span><h3>Cargo Drop</h3><p>Snatch the crate at the field, then put it on the mountain hut pad. Wind drifts the drop.</p></div>
+      <div class="mission-card" data-mission="landing"><span class="key">3</span><h3>Runway Landing</h3><p>Take off, fly the circuit through two gates, then land on runway 09 — on the strip, on the centreline, gently.</p></div>
+    </div>
+    <div class="controls">
+      <div><b>W/S</b> or <b>&uarr;/&darr;</b> pitch &nbsp; <b>A/D</b> or <b>&larr;/&rarr;</b> roll</div>
+      <div><b>Q/E</b> rudder &nbsp; <b>Shift/Ctrl</b> throttle up/down</div>
+      <div><b>Mouse</b> steer (stick) &nbsp; <b>Wheel</b> throttle</div>
+      <div><b>G</b> landing gear &nbsp; <b>C</b> drop cargo &nbsp; <b>V</b> camera</div>
+      <div><b>P</b> pause &nbsp; <b>R</b> restart sortie &nbsp; <b>M</b> mute</div>
+      <div><b>1/2/3</b> pick a sortie from the title screen</div>
+    </div>
+    <button class="btn" id="flyBtn">Fly Ring Run</button>
+    <button class="btn ghost" id="howBtn">How to fly</button>
+  </div>
+</div>
+
+<div id="pauseScreen" class="screen hidden">
+  <div class="card panel">
+    <h2>Paused</h2>
+    <div class="tag">The valley waits. Your fuel does not burn while paused.</div>
+    <button class="btn" id="resumeBtn">Resume</button>
+    <button class="btn ghost" id="quitBtn">Back to title</button>
+  </div>
+</div>
+
+<div id="endScreen" class="screen hidden">
+  <div class="card panel">
+    <h2 id="endTitle">Sortie complete</h2>
+    <div id="debriefStats"></div>
+    <button class="btn" id="againBtn">Fly again</button>
+    <button class="btn ghost" id="menuBtn">Change sortie</button>
+  </div>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
